@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智能任务管理系统</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f2f4f8;
+      color: #1f2937;
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .container { max-width: 680px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 24px; }
+    header h1 { font-size: 1.8rem; margin-bottom: 8px; }
+    header p { color: #6b7280; font-size: 0.95rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .form-row input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+    }
+    .form-row input[type="text"]:focus { border-color: #667eea; }
+    .form-row select {
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 1rem;
+      background: #fff;
+      outline: none;
+    }
+    .btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.88; }
+    .btn-primary { background: #667eea; color: #fff; }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+    .filter-btn {
+      padding: 6px 14px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      color: #374151;
+    }
+    .filter-btn.active { background: #667eea; color: #fff; border-color: #667eea; }
+    .stats { font-size: 0.9rem; color: #6b7280; }
+
+    ul.task-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      background: #fff;
+    }
+    .task-main { flex: 1; min-width: 0; }
+    .task-title { font-size: 1rem; word-break: break-word; }
+    .task-item.done .task-title { text-decoration: line-through; color: #9ca3af; }
+    .task-meta { margin-top: 4px; font-size: 0.82rem; color: #6b7280; display: flex; gap: 10px; align-items: center; }
+
+    .badge { padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; }
+    .badge-高 { background: #fee2e2; color: #dc2626; }
+    .badge-中 { background: #fef3c7; color: #d97706; }
+    .badge-低 { background: #dbeafe; color: #2563eb; }
+
+    .task-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .btn-small { padding: 6px 12px; border-radius: 8px; font-size: 0.85rem; cursor: pointer; border: 1px solid #d1d5db; background: #fff; }
+    .btn-toggle { color: #059669; border-color: #a7f3d0; }
+    .btn-delete { color: #dc2626; border-color: #fecaca; }
+
+    .empty { text-align: center; color: #9ca3af; padding: 32px 0; font-size: 0.95rem; }
+    .error-tip { color: #dc2626; font-size: 0.88rem; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>智能任务管理系统</h1>
+      <p>添加任务、设置优先级、标记完成，数据保存在云端数据库</p>
+    </header>
+
+    <div class="card">
+      <div class="form-row">
+        <input type="text" id="titleInput" placeholder="输入任务内容…" maxlength="100" />
+        <select id="prioritySelect">
+          <option value="高">高优先级</option>
+          <option value="中" selected>中优先级</option>
+          <option value="低">低优先级</option>
+        </select>
+        <button class="btn btn-primary" id="addBtn">添加任务</button>
+      </div>
+      <div class="error-tip" id="errorTip" hidden></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="filters" id="filters">
+          <button class="filter-btn active" data-filter="全部">全部</button>
+          <button class="filter-btn" data-filter="高">高</button>
+          <button class="filter-btn" data-filter="中">中</button>
+          <button class="filter-btn" data-filter="低">低</button>
+        </div>
+        <div class="stats" id="stats"></div>
+      </div>
+      <ul class="task-list" id="taskList"></ul>
+      <div class="empty" id="emptyTip" hidden>暂无任务，添加第一条吧～</div>
+    </div>
+  </div>
+
+  <script>
+    let allTasks = [];
+    let currentFilter = '全部';
+
+    const titleInput = document.getElementById('titleInput');
+    const prioritySelect = document.getElementById('prioritySelect');
+    const addBtn = document.getElementById('addBtn');
+    const taskList = document.getElementById('taskList');
+    const emptyTip = document.getElementById('emptyTip');
+    const stats = document.getElementById('stats');
+    const errorTip = document.getElementById('errorTip');
+    const filters = document.getElementById('filters');
+
+    function showError(msg) {
+      errorTip.textContent = msg || '';
+      errorTip.hidden = !msg;
+    }
+
+    async function loadTasks() {
+      try {
+        const resp = await fetch('/api/tasks');
+        if (!resp.ok) throw new Error('加载任务失败');
+        allTasks = await resp.json();
+        render();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function render() {
+      const visible = currentFilter === '全部'
+        ? allTasks
+        : allTasks.filter(t => t.priority === currentFilter);
+
+      taskList.innerHTML = '';
+      emptyTip.hidden = visible.length !== 0;
+
+      visible.forEach(task => {
+        const li = document.createElement('li');
+        li.className = 'task-item' + (task.done ? ' done' : '');
+
+        const main = document.createElement('div');
+        main.className = 'task-main';
+        const title = document.createElement('div');
+        title.className = 'task-title';
+        title.textContent = task.title;
+        const meta = document.createElement('div');
+        meta.className = 'task-meta';
+        const badge = document.createElement('span');
+        badge.className = 'badge badge-' + task.priority;
+        badge.textContent = task.priority + '优先级';
+        const time = document.createElement('span');
+        time.textContent = formatTime(task.created_at);
+        meta.appendChild(badge);
+        meta.appendChild(time);
+        main.appendChild(title);
+        main.appendChild(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'task-actions';
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.className = 'btn-small btn-toggle';
+        toggleBtn.textContent = task.done ? '撤销完成' : '标记完成';
+        toggleBtn.onclick = () => toggleDone(task);
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'btn-small btn-delete';
+        deleteBtn.textContent = '删除';
+        deleteBtn.onclick = () => deleteTask(task.id);
+
+        actions.appendChild(toggleBtn);
+        actions.appendChild(deleteBtn);
+        li.appendChild(main);
+        li.appendChild(actions);
+        taskList.appendChild(li);
+      });
+
+      renderStats();
+    }
+
+    function renderStats() {
+      const total = allTasks.length;
+      const done = allTasks.filter(t => t.done).length;
+      const rate = total === 0 ? 0 : Math.round((done / total) * 100);
+      stats.textContent = `共 ${total} 项 · 已完成 ${done} 项 · 完成率 ${rate}%`;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    async function addTask() {
+      const title = titleInput.value.trim();
+      if (!title) { showError('任务标题不能为空'); return; }
+      showError('');
+      try {
+        const resp = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, priority: prioritySelect.value })
+        });
+        if (!resp.ok) throw new Error('添加任务失败');
+        titleInput.value = '';
+        await loadTasks();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    async function toggleDone(task) {
+      try {
+        const resp = await fetch('/api/tasks/' + task.id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ done: !task.done })
+        });
+        if (!resp.ok) throw new Error('更新失败');
+        await loadTasks();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    async function deleteTask(id) {
+      try {
+        const resp = await fetch('/api/tasks/' + id, { method: 'DELETE' });
+        if (!resp.ok) throw new Error('删除失败');
+        await loadTasks();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    addBtn.onclick = addTask;
+    titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+
+    filters.addEventListener('click', e => {
+      const btn = e.target.closest('.filter-btn');
+      if (!btn) return;
+      currentFilter = btn.dataset.filter;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    });
+
+    loadTasks();
+  </script>
+</body>
+</html>
